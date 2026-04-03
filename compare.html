@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Công cụ So Sánh Văn Bản</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e1e;
+            color: #fff;
+            overflow: hidden;
+        }
+        #header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background-color: #2d2d2d;
+            border-bottom: 1px solid #444;
+            height: 45px;
+        }
+        #header h1 {
+            font-size: 20px;
+            margin: 0;
+            color: #4daafc;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            padding: 8px 16px;
+            background-color: #0E639C;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.2s;
+        }
+        button:hover {
+            background-color: #1177BB;
+        }
+        .titles {
+            display: flex;
+            width: 100%;
+            background-color: #252526;
+            border-bottom: 1px solid #333;
+        }
+        .title {
+            flex: 1;
+            padding: 8px 20px;
+            font-size: 14px;
+            color: #9cdcfe;
+            font-weight: 600;
+            text-align: center;
+        }
+        .title:first-child {
+            border-right: 1px solid #333;
+        }
+        #diff-container {
+            height: calc(100% - 98px);
+            width: 100%;
+        }
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <h1>Text Compare Tool</h1>
+        <div class="controls">
+            <button onclick="toggleInlineView()">Đổi góc nhìn (Inline/Split)</button>
+            <button onclick="swapText()">Hoán đổi nội dung</button>
+            <button onclick="clearText()">Xóa tất cả</button>
+        </div>
+    </div>
+    <div class="titles">
+        <div class="title" id="title-left">Văn Bản Gốc (Original Text)</div>
+        <div class="title" id="title-right">Văn Bản Đã Sửa (Modified Text)</div>
+    </div>
+    <div id="diff-container">
+        <div class="loading" id="loading-msg">Đang tải công cụ so sánh...</div>
+    </div>
+
+    <!-- RequireJS để tải Monaco Editor -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+    <script>
+        // Nội dung mặc định
+        const defaultOriginal = "Chào bạn,\n\nĐây là công cụ so sánh văn bản.\nBạn có thể dán đoạn văn bản gốc vào khung bên trái.\n\nSau đó dán đoạn văn bản đã thay đổi vào khung bên phải để xem sự khác biệt.\n\nCông cụ này hoàn toàn chạy trên trình duyệt của bạn.";
+        const defaultModified = "Chào bạn,\n\nĐây là công cụ so sánh văn bản tuyệt vời.\nBạn có thể dán văn bản gốc vào khung bên trái.\n\nSau đó dán đoạn văn bản đã sửa đổi vào khung bên phải để xem xem nó đã thay đổi như thế nào.\n\nCông cụ này rất an toàn vì chỉ chạy trên trình duyệt của máy tính bạn.";
+
+        let diffEditor;
+        let isInline = false;
+
+        // Cấu hình đường dẫn tải thư viện từ CDN
+        require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.38.0/min/vs' }});
+
+        // Khởi tạo Editor
+        require(['vs/editor/editor.main'], function() {
+            document.getElementById('loading-msg').style.display = 'none';
+
+            // Tạo Diff Editor của Monaco (Tương tự VS Code)
+            diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff-container'), {
+                theme: 'vs-dark',
+                originalEditable: true, // Cho phép sửa cả bên trái
+                automaticLayout: true,  // Tự động resize
+                renderSideBySide: true, // Xem dạng 2 cột
+                ignoreTrimWhitespace: false,
+                wordWrap: 'on'          // Tự động xuống dòng nếu text quá dài
+            });
+
+            // Tạo Data model cho 2 bên
+            const originalModel = monaco.editor.createModel(defaultOriginal, 'text/plain');
+            const modifiedModel = monaco.editor.createModel(defaultModified, 'text/plain');
+
+            // Gán data cho Editor
+            diffEditor.setModel({
+                original: originalModel,
+                modified: modifiedModel
+            });
+        });
+
+        // Hàm đổi giao diện song song <-> gộp chung 
+        function toggleInlineView() {
+            if (diffEditor) {
+                isInline = !isInline;
+                diffEditor.updateOptions({
+                    renderSideBySide: !isInline
+                });
+                
+                // Cập nhật lại tiêu đề
+                if (isInline) {
+                    document.getElementById('title-left').style.display = 'none';
+                    document.getElementById('title-right').innerText = 'So sánh văn bản (Dạng gộp Inline)';
+                } else {
+                    document.getElementById('title-left').style.display = 'block';
+                    document.getElementById('title-right').innerText = 'Văn Bản Đã Sửa (Modified Text)';
+                }
+            }
+        }
+
+        // Hàm xóa toàn bộ
+        function clearText() {
+            if (diffEditor) {
+                const models = diffEditor.getModel();
+                models.original.setValue('');
+                models.modified.setValue('');
+            }
+        }
+
+        // Hàm hoán đổi trái <-> phải
+        function swapText() {
+            if (diffEditor) {
+                const models = diffEditor.getModel();
+                const temp = models.original.getValue();
+                models.original.setValue(models.modified.getValue());
+                models.modified.setValue(temp);
+            }
+        }
+    </script>
+</body>
+</html>
